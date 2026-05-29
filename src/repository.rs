@@ -1,0 +1,164 @@
+use std::convert::Infallible;
+use axum::extract::FromRequestParts;
+use sqlx::PgPool;
+use crate::models::{Asset, UserRecord, OwnedAsset};
+
+use crate::app::AppState; 
+
+pub struct Repository {
+    db: PgPool,
+}
+
+impl Repository {
+    pub async fn list_assets(&self) -> sqlx::Result<Vec<Asset>> {
+        sqlx::query_as::<_, Asset>(
+            "SELECT id, name, unit_value FROM assets;"
+        )
+        .fetch_all(&self.db)
+        .await
+    } 
+
+    pub async fn create_asset(&self, name: String, unit_value: f64) -> sqlx::Result<Asset> {
+        let mut tx = self.db.begin().await?;
+
+        let asset = sqlx::query_as::<_, Asset>(
+            "INSERT INTO assets (name, unit_value) VALUES ($1, $2) RETURNING id, name, unit_value;"
+        )
+        .bind(name)
+        .bind(unit_value)
+        .fetch_one(&mut *tx)
+        .await?;
+
+        sqlx::query("INSERT INTO asset_price_history (asset_id, price) VALUES ($1, $2)")
+            .bind(asset.id)
+            .bind(asset.unit_value)
+            .execute(&mut *tx)
+            .await?;
+
+        tx.commit().await?;
+        Ok(asset)
+    }
+
+    pub async fn update_asset(&self, asset_id: i64, name: Option<String>, unit_value: Option<f64>) -> sqlx::Result<Option<Asset>> {
+        let mut tx = self.db.begin().await?;
+
+        let asset = sqlx::query_as::<_, Asset>(
+            "UPDATE assets SET name = COALESCE($2, name), unit_value = COALESCE($3, unit_value) WHERE id = $1 RETURNING id, name, unit_value;"
+        )
+        .bind(asset_id)
+        .bind(name)
+        .bind(unit_value)
+        .fetch_optional(&mut *tx)
+        .await?;
+
+        if let Some(ref a) = asset {
+            sqlx::query("INSERT INTO asset_price_history (asset_id, price) VALUES ($1, $2)")
+                .bind(a.id)
+                .bind(a.unit_value)
+                .execute(&mut *tx)
+                .await?;
+        }
+
+        tx.commit().await?;
+        Ok(asset)
+    }
+
+    pub async fn add_user(&self, username: &str, password_hash: &str) -> sqlx::Result<UserRecord> {
+        sqlx::query_as::<_, UserRecord>(
+            "INSERT INTO users (username, password_hash) VALUES ($1, $2) RETURNING id, username, password_hash;"
+        )
+        .bind(username)
+        .bind(password_hash)
+        .fetch_one(&self.db)
+        .await
+    }
+
+    pub async fn get_user_by_username(&self, username: &str) -> sqlx::Result<Option<UserRecord>> {
+        sqlx::query_as::<_, UserRecord>(
+            "SELECT id, username, password_hash FROM users WHERE username = $1;"
+        )
+        .bind(username)
+        .fetch_optional(&self.db)
+        .await
+    } 
+      
+    // --- NOVAS FUNÇÕES ABAIXO ---
+
+    pub async fn get_asset_price_history(&self, asset_id: i64) -> sqlx::Result<Vec<crate::models::AssetPriceHistory>> {
+        sqlx::query_as::<_, crate::models::AssetPriceHistory>(
+            "SELECT id, asset_id, price, timestamp FROM asset_price_history WHERE asset_id = $1 ORDER BY timestamp ASC"
+        )
+        .bind(asset_id)
+        .fetch_all(&self.db)
+        .await
+    }
+
+    pub async fn list_owned_assets(&self, user_id: i64) -> sqlx::Result<Vec<OwnedAsset>> {
+        sqlx::query_as::<_, OwnedAsset>(
+            r#"
+            SELECT
+            a.id,
+            a.name,
+            a.unit_value,
+            SUM((a.unit_value - o.bought_for) * o.quantity_owned) AS value_delta,
+            SUM(o.quantity_owned) AS quantity_owned,
+            JSON_AGG(
+                JSON_BUILD_OBJECT(
+                    'bought_at', o.timestamp,
+                    'bought_for', o.bought_for,
+                    'quantity_bought', o.quantity_owned,
+                    'value_delta', (a.unit_value - o.bought_for) * o.quantity_owned
+                )
+            ) AS purchase_history
+            FROM assets AS a
+            JOIN owned_assets AS o
+            ON o.asset_id = a.id
+            WHERE o.user_id = $1
+            GROUP BY a.id;
+            "#
+        )
+        .bind(user_id)
+        .fetch_all(&self.db)
+        .await
+    }
+
+    pub async fn insert_owned_asset(
+        &self,
+        user_id: i64,
+        asset_id: i64,
+        quantity: f64,
+        unit_value: f64,
+    ) -> sqlx::Result<()> {
+        sqlx::query(
+            "INSERT INTO owned_assets 
+            (user_id, asset_id, quantity_owned, bought_for) 
+            VALUES ($1, $2, $3, $4);"
+        )
+        .bind(user_id)
+        .bind(asset_id)
+        .bind(quantity)
+        .bind(unit_value)
+        .execute(&self.db)
+        .await?;
+
+        Ok(())
+    }
+}
+
+impl FromRequestParts<AppState> for Repository {
+    type Rejection = Infallible;
+
+    async fn from_request_parts(
+        _parts: &mut axum::http::request::Parts, 
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> { 
+        Ok(Self { db: state.db.clone() })
+    }
+}
+
+#[cfg(test)]
+impl From<PgPool> for Repository {
+    fn from(db: PgPool) -> Self {
+        Self { db }
+    }
+}

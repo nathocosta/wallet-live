@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wallet-Live Premium</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .glass {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .neon-green { color: #00ff88; text-shadow: 0 0 10px rgba(0, 255, 136, 0.3); }
+        .neon-red { color: #ff3366; text-shadow: 0 0 10px rgba(255, 51, 102, 0.3); }
+        .neon-cyan { color: #00e5ff; text-shadow: 0 0 10px rgba(0, 229, 255, 0.3); }
+        
+        /* ApexCharts dark mode overrides */
+        .apexcharts-tooltip {
+            background: rgba(15, 23, 42, 0.9) !important;
+            border: 1px solid rgba(255,255,255,0.1) !important;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.5) !important;
+            color: #fff !important;
+        }
+        .apexcharts-tooltip-title {
+            background: rgba(255,255,255,0.05) !important;
+            border-bottom: 1px solid rgba(255,255,255,0.1) !important;
+        }
+    </style>
+</head>
+<body class="bg-[#0B0E14] text-white min-h-screen selection:bg-cyan-500/30">
+    <!-- Navbar -->
+    <nav class="glass sticky top-0 z-50 px-6 py-4 flex justify-between items-center border-b border-white/10">
+        <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center font-bold">W</div>
+            <h1 class="text-xl font-bold tracking-tight">wallet<span class="text-cyan-400">live</span></h1>
+        </div>
+        <div class="flex items-center gap-6">
+            <span class="text-sm text-slate-400">Welcome back, <span class="text-white font-medium">{{ user.username }}</span></span>
+            <a href="/logout" class="text-sm text-slate-400 hover:text-white transition-colors">Logout</a>
+        </div>
+    </nav>
+
+    <main class="max-w-7xl mx-auto px-6 py-8 grid grid-cols-1 lg:grid-cols-3 gap-8">
+        
+        <!-- Left Column: Chart & Controls -->
+        <div class="lg:col-span-2 space-y-6">
+            <!-- Action Buttons -->
+            <div class="flex gap-4">
+                <button onclick="document.getElementById('purchaseDialog').showModal()" class="px-5 py-2.5 bg-cyan-500/10 border border-cyan-500/30 rounded-xl text-cyan-400 text-sm font-medium hover:bg-cyan-500/20 hover:shadow-[0_0_15px_rgba(0,229,255,0.15)] transition-all duration-300 flex items-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                    Register Purchase
+                </button>
+                <button onclick="document.getElementById('createAssetDialog').showModal()" class="px-5 py-2.5 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-emerald-400 text-sm font-medium hover:bg-emerald-500/20 hover:shadow-[0_0_15px_rgba(0,255,136,0.15)] transition-all duration-300 flex items-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path></svg>
+                    New Asset
+                </button>
+                <button onclick="document.getElementById('editAssetDialog').showModal()" class="px-5 py-2.5 bg-amber-500/10 border border-amber-500/30 rounded-xl text-amber-400 text-sm font-medium hover:bg-amber-500/20 hover:shadow-[0_0_15px_rgba(245,158,11,0.15)] transition-all duration-300 flex items-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+                    Edit Asset
+                </button>
+            </div>
+
+            <!-- Chart Area -->
+            <div class="glass rounded-2xl p-6 relative overflow-hidden">
+                <div class="absolute top-0 right-0 w-64 h-64 bg-cyan-500/10 rounded-full blur-[80px] -z-10"></div>
+                <div class="absolute bottom-0 left-0 w-64 h-64 bg-purple-500/10 rounded-full blur-[80px] -z-10"></div>
+                
+                <div class="flex justify-between items-start mb-2">
+                    <div>
+                        <h2 id="chart-title" class="text-sm font-medium text-slate-400 uppercase tracking-widest">Market Overview</h2>
+                        <div id="chart-price" class="text-3xl font-light mt-1">Select an asset</div>
+                    </div>
+                </div>
+                <div id="price-chart" class="w-full h-[400px] mt-4 flex items-center justify-center text-slate-500">
+                    Click on an asset to view its price history
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Column: Portfolio -->
+        <div class="lg:col-span-1 space-y-4">
+            <h2 class="text-lg font-semibold tracking-tight px-1">Your Portfolio</h2>
+            
+            <div class="space-y-3">
+                {% for asset in owned_assets %}
+                <div class="glass rounded-xl p-4 cursor-pointer hover:bg-white/5 transition-all duration-300 group" onclick="loadChart({{ asset.id }}, '{{ asset.name }}', {{ asset.unit_value }})">
+                    <div class="flex justify-between items-start mb-3">
+                        <div>
+                            <h3 class="font-semibold text-lg group-hover:text-cyan-400 transition-colors">{{ asset.name }}</h3>
+                            <p class="text-xs text-slate-400 mt-0.5">{{ asset.quantity_owned|format_qty }} shares</p>
+                        </div>
+                        <div class="text-right">
+                            <div class="font-medium">{{ asset.unit_value|format_money }}</div>
+                            {% if asset.value_delta >= 0.0 %}
+                            <div class="text-xs font-medium neon-green mt-0.5">+{{ asset.value_delta|format_money }}</div>
+                            {% else %}
+                            <div class="text-xs font-medium neon-red mt-0.5">{{ asset.value_delta|format_money }}</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    
+                    <button onclick="event.stopPropagation(); document.getElementById('history-{{ loop.index }}').classList.toggle('hidden')" class="text-xs text-slate-500 hover:text-white transition-colors flex items-center gap-1">
+                        View History <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                    </button>
+
+                    <!-- Dropdown History -->
+                    <div id="history-{{ loop.index }}" class="hidden mt-3 pt-3 border-t border-white/5 space-y-2">
+                        {% for purchase in asset.purchase_history.0 %}
+                        <div class="flex justify-between text-xs">
+                            <span class="text-slate-400">{{ purchase.bought_at|human_datetime }}</span>
+                            <span class="text-slate-300">{{ purchase.quantity_bought|format_qty }} @ {{ purchase.bought_for|format_money }}</span>
+                            {% if purchase.value_delta >= 0.0 %}
+                            <span class="text-emerald-400">+{{ purchase.value_delta|format_money }}</span>
+                            {% else %}
+                            <span class="text-rose-400">{{ purchase.value_delta|format_money }}</span>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endfor %}
+
+                {% if owned_assets.is_empty() %}
+                <div class="glass rounded-xl p-8 text-center text-slate-400 border-dashed">
+                    <svg class="w-12 h-12 mx-auto mb-3 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
+                    <p class="text-sm">No assets owned yet.</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </main>
+
+    <!-- Modals -->
+    <dialog id="purchaseDialog" class="glass rounded-2xl p-0 max-w-md w-full shadow-2xl backdrop:bg-[#0B0E14]/80 backdrop:backdrop-blur-sm m-auto">
+        <div class="p-6">
+            <h2 class="text-xl font-semibold text-white mb-6">Register Purchase</h2>
+            <form method="POST" action="/assets" class="space-y-5">
+                <div>
+                    <label class="block text-sm text-slate-400 mb-1.5">Asset</label>
+                    <select name="asset_id" required class="w-full bg-[#0f141e] border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all">
+                        <option value="" disabled selected>Select an asset</option>
+                        {% for asset in available_assets %}
+                        <option value="{{ asset.id }}">{{ asset.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm text-slate-400 mb-1.5">Unit Value ($)</label>
+                    <input type="number" name="unit_value" step="0.01" required class="w-full bg-[#0f141e] border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all">
+                </div>
+                <div>
+                    <label class="block text-sm text-slate-400 mb-1.5">Quantity</label>
+                    <input type="number" name="quantity" step="0.01" required class="w-full bg-[#0f141e] border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all">
+                </div>
+                <div class="flex justify-end gap-3 pt-4">
+                    <button type="button" onclick="document.getElementById('purchaseDialog').close()" class="px-5 py-2.5 text-slate-400 hover:text-white transition-colors">Cancel</button>
+                    <button type="submit" class="px-6 py-2.5 bg-cyan-500 hover:bg-cyan-400 text-slate-900 font-semibold rounded-xl transition-all shadow-[0_0_15px_rgba(0,229,255,0.3)]">Confirm</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+
+    <dialog id="createAssetDialog" class="glass rounded-2xl p-0 max-w-md w-full shadow-2xl backdrop:bg-[#0B0E14]/80 backdrop:backdrop-blur-sm m-auto">
+        <div class="p-6">
+            <h2 class="text-xl font-semibold text-white mb-6">Create New Asset</h2>
+            <form method="POST" action="/create_asset" class="space-y-5">
+                <div>
+                    <label class="block text-sm text-slate-400 mb-1.5">Asset Name</label>
+                    <input type="text" name="name" required class="w-full bg-[#0f141e] border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all">
+                </div>
+                <div>
+                    <label class="block text-sm text-slate-400 mb-1.5">Initial Unit Value ($)</label>
+                    <input type="number" name="unit_value" step="0.01" required class="w-full bg-[#0f141e] border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all">
+                </div>
+                <div class="flex justify-end gap-3 pt-4">
+                    <button type="button" onclick="document.getElementById('createAssetDialog').close()" class="px-5 py-2.5 text-slate-400 hover:text-white transition-colors">Cancel</button>
+                    <button type="submit" class="px-6 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-900 font-semibold rounded-xl transition-all shadow-[0_0_15px_rgba(0,255,136,0.3)]">Create</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+
+    <dialog id="editAssetDialog" class="glass rounded-2xl p-0 max-w-md w-full shadow-2xl backdrop:bg-[#0B0E14]/80 backdrop:backdrop-blur-sm m-auto">
+        <div class="p-6">
+            <h2 class="text-xl font-semibold text-white mb-6">Edit Asset</h2>
+            <form method="POST" action="/edit_asset" class="space-y-5">
+                <div>
+                    <label class="block text-sm text-slate-400 mb-1.5">Select Asset to Edit</label>
+                    <select id="edit_asset_id" name="id" required onchange="populateEditFields()" class="w-full bg-[#0f141e] border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all">
+                        <option value="" disabled selected>Select an asset</option>
+                        {% for asset in available_assets %}
+                        <option value="{{ asset.id }}" data-name="{{ asset.name }}" data-value="{{ asset.unit_value }}">{{ asset.name }} (${{ asset.unit_value }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm text-slate-400 mb-1.5">New Name</label>
+                    <input type="text" id="edit_asset_name" name="name" required class="w-full bg-[#0f141e] border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all">
+                </div>
+                <div>
+                    <label class="block text-sm text-slate-400 mb-1.5">New Unit Value ($)</label>
+                    <input type="number" id="edit_asset_value" name="unit_value" step="0.01" required class="w-full bg-[#0f141e] border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all">
+                </div>
+                <div class="flex justify-end gap-3 pt-4">
+                    <button type="button" onclick="document.getElementById('editAssetDialog').close()" class="px-5 py-2.5 text-slate-400 hover:text-white transition-colors">Cancel</button>
+                    <button type="submit" class="px-6 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-900 font-semibold rounded-xl transition-all shadow-[0_0_15px_rgba(245,158,11,0.3)]">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+
+    <script>
+        let currentChart = null;
+
+        async function loadChart(assetId, assetName, currentPrice) {
+            document.getElementById('chart-title').innerText = assetName;
+            document.getElementById('chart-price').innerText = '$' + currentPrice.toFixed(2);
+            const container = document.getElementById('price-chart');
+            
+            // Show loading state
+            if (!currentChart) {
+                container.innerHTML = '<div class="animate-pulse flex gap-2 items-center"><div class="w-3 h-3 bg-cyan-500 rounded-full"></div><div class="w-3 h-3 bg-cyan-500 rounded-full animation-delay-200"></div><div class="w-3 h-3 bg-cyan-500 rounded-full animation-delay-400"></div></div>';
+            }
+
+            try {
+                const response = await fetch(`/api/assets/${assetId}/history`);
+                const history = await response.json();
+
+                if (history.length === 0) {
+                    container.innerHTML = 'No history available';
+                    return;
+                }
+
+                // Map data for ApexCharts
+                const dataPoints = history.map(h => {
+                    return [new Date(h.timestamp).getTime(), h.price];
+                });
+
+                // Clear loading
+                if (container.innerHTML.includes('animate-pulse')) {
+                    container.innerHTML = '';
+                }
+
+                const options = {
+                    series: [{
+                        name: 'Price',
+                        data: dataPoints
+                    }],
+                    chart: {
+                        type: 'area',
+                        height: 400,
+                        fontFamily: 'Inter, sans-serif',
+                        background: 'transparent',
+                        toolbar: { show: false },
+                        animations: {
+                            enabled: true,
+                            easing: 'easeinout',
+                            speed: 800
+                        }
+                    },
+                    colors: ['#00e5ff'],
+                    fill: {
+                        type: 'gradient',
+                        gradient: {
+                            shadeIntensity: 1,
+                            opacityFrom: 0.4,
+                            opacityTo: 0.0,
+                            stops: [0, 100]
+                        }
+                    },
+                    dataLabels: { enabled: false },
+                    stroke: {
+                        curve: 'smooth',
+                        width: 2
+                    },
+                    xaxis: {
+                        type: 'datetime',
+                        axisBorder: { show: false },
+                        axisTicks: { show: false },
+                        labels: {
+                            style: { colors: '#64748b' }
+                        }
+                    },
+                    yaxis: {
+                        labels: {
+                            formatter: (value) => { return '$' + value.toFixed(2) },
+                            style: { colors: '#64748b' }
+                        }
+                    },
+                    grid: {
+                        borderColor: 'rgba(255,255,255,0.05)',
+                        strokeDashArray: 4,
+                        xaxis: { lines: { show: true } }
+                    },
+                    theme: { mode: 'dark' }
+                };
+
+                if (currentChart) {
+                    currentChart.updateOptions(options);
+                } else {
+                    currentChart = new ApexCharts(document.querySelector("#price-chart"), options);
+                    currentChart.render();
+                }
+            } catch (err) {
+                console.error("Error loading chart:", err);
+                container.innerHTML = 'Failed to load chart data';
+            }
+        }
+
+        function populateEditFields() {
+            const select = document.getElementById('edit_asset_id');
+            const selectedOption = select.options[select.selectedIndex];
+            const name = selectedOption.getAttribute('data-name');
+            const value = selectedOption.getAttribute('data-value');
+            document.getElementById('edit_asset_name').value = name;
+            document.getElementById('edit_asset_value').value = value;
+        }
+    </script>
+</body>
+</html>
